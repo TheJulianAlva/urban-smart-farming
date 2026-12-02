@@ -4,6 +4,7 @@ import 'package:urban_smart_farming/core/di/di_container.dart';
 import 'package:urban_smart_farming/features/control/presentation/bloc/control_bloc.dart';
 import 'package:urban_smart_farming/features/control/presentation/bloc/control_event.dart';
 import 'package:urban_smart_farming/features/control/presentation/bloc/control_state.dart';
+import 'package:urban_smart_farming/features/crops/presentation/widgets/virtual_pot.dart';
 
 /// Pantalla de control para un cultivo específico (S-03)
 /// Permite control manual/automático de actuadores
@@ -63,7 +64,25 @@ class ControlScreen extends StatelessWidget {
               return _buildControlContent(context, state);
             }
 
-            return const Center(child: Text('Error inesperado'));
+            final bloc = context.read<ControlBloc>();
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(state is ControlError ? state.message : 'Error inesperado'),
+                  const SizedBox(height: 16),
+                  if (bloc.deviceId == null)
+                    ConnectVirtualPotButton(
+                      cropId: cropId,
+                      onConnected: () => bloc.add(const LoadControlData()),
+                    ),
+                  TextButton(
+                    onPressed: () => bloc.add(const LoadControlData()),
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              ),
+            );
           },
         ),
       ),
@@ -75,7 +94,7 @@ class ControlScreen extends StatelessWidget {
     final isAutomaticMode = isLoaded ? state.isAutomaticMode : true;
     final isPumpOn = isLoaded ? state.isPumpOn : false;
     final isLightOn = isLoaded ? state.isLightOn : false;
-    final lightIntensity = isLoaded ? state.lightIntensity : 0;
+    final deviceId = context.read<ControlBloc>().deviceId;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -97,6 +116,15 @@ class ControlScreen extends StatelessWidget {
             ).textTheme.bodySmall?.copyWith(color: Colors.grey),
           ),
           const SizedBox(height: 24),
+
+          if (deviceId != null) ...[
+            SimulatorCard(
+              deviceId: deviceId,
+              onApplied:
+                  () => context.read<ControlBloc>().add(const LoadControlData()),
+            ),
+            const SizedBox(height: 24),
+          ],
 
           // Modo de Operación
           Card(
@@ -124,8 +152,8 @@ class ControlScreen extends StatelessWidget {
                     title: const Text('Modo Automático'),
                     subtitle: Text(
                       isAutomaticMode
-                          ? 'El sistema gestiona el riego y la iluminación según el perfil'
-                          : 'Control manual activado - Gestiona los actuadores manualmente',
+                          ? 'El sistema riega e ilumina según el perfil'
+                          : 'Control manual habilitado. Ante valores críticos el sistema sigue actuando',
                     ),
                     value: isAutomaticMode,
                     onChanged:
@@ -259,9 +287,7 @@ class ControlScreen extends StatelessWidget {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             Text(
-                              isLightOn
-                                  ? 'Encendida - $lightIntensity%'
-                                  : 'Apagada',
+                              isLightOn ? 'Encendida' : 'Apagada',
                               style: Theme.of(
                                 context,
                               ).textTheme.bodySmall?.copyWith(
@@ -284,28 +310,6 @@ class ControlScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (!isAutomaticMode && isLightOn) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Intensidad: $lightIntensity%',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    Slider(
-                      value: lightIntensity.toDouble(),
-                      min: 0,
-                      max: 100,
-                      divisions: 10,
-                      label: '$lightIntensity%',
-                      onChanged:
-                          isLoaded
-                              ? (value) {
-                                context.read<ControlBloc>().add(
-                                  SetLightIntensity(value.toInt()),
-                                );
-                              }
-                              : null,
-                    ),
-                  ],
                 ],
               ),
             ),

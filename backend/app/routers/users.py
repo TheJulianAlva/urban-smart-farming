@@ -10,6 +10,7 @@ Responsabilidades:
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
+from app.core.db import fetch_one
 from app.core.security import get_current_user
 from app.core.supabase import supabase_client
 
@@ -32,16 +33,11 @@ def get_my_profile(current_user: dict = Depends(get_current_user)) -> UserProfil
     """
     auth_id = current_user["sub"]
 
-    response = (
-        supabase_client.table("User")
-        .select("id, full_name, email")
-        .eq("id", auth_id)
-        .maybe_single()
-        .execute()
+    profile = fetch_one(
+        supabase_client.table("User").select("id, full_name, email").eq("id", auth_id)
     )
-
-    if response.data:
-        return UserProfile(**response.data)
+    if profile:
+        return UserProfile(**profile)
 
     # Fallback: perfil faltante (usuario pre-trigger). Crear ahora.
     email = current_user.get("email", "")

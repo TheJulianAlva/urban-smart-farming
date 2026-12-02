@@ -51,7 +51,14 @@ class AiDiagnosisRemoteDataSourceImpl implements AiDiagnosisRemoteDataSource {
         final jsonMap = json.decode(responseBody);
         return VisionAnalysisModel.fromJson(jsonMap);
       } else {
-        throw ServerFailure('Error servidor: ${response.statusCode}');
+        var message = 'Error del servidor: ${response.statusCode}';
+        try {
+          final detail = json.decode(responseBody)['detail'];
+          if (detail is String) message = detail;
+        } catch (_) {
+          // La respuesta no es JSON: se conserva el mensaje genérico
+        }
+        throw ServerFailure(message);
       }
     } on ConnectionFailure {
       rethrow;

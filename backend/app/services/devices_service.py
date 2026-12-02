@@ -18,6 +18,22 @@ def _crop_ids_for_user(user_sub: str) -> list[str]:
     return [row["id"] for row in (response.data or [])]
 
 
+def get_owned_device(device_id: UUID, user_sub: str) -> dict | None:
+    """Devuelve el dispositivo solo si pertenece a un cultivo del usuario."""
+    crop_ids = _crop_ids_for_user(user_sub)
+    if not crop_ids:
+        return None
+    response = (
+        supabase_client.table("Device")
+        .select("id, mac_address, crop_id")
+        .eq("id", str(device_id))
+        .in_("crop_id", crop_ids)
+        .limit(1)
+        .execute()
+    )
+    return response.data[0] if response.data else None
+
+
 async def register_device(data: DeviceCreate, user: dict) -> dict:
     """
     Registra un nuevo dispositivo asociado a un cultivo del usuario.
@@ -38,13 +54,22 @@ async def register_device(data: DeviceCreate, user: dict) -> dict:
     # Verificar unicidad de MAC address
     mac_check = (
         supabase_client.table("Device")
-        .select("id")
+        .select("id, crop_id")
         .eq("mac_address", data.mac_address)
         .limit(1)
         .execute()
     )
     if mac_check.data:
-        raise ValueError("Ya existe un dispositivo con esta dirección MAC")
+        if mac_check.data[0]["crop_id"]:
+            raise ValueError("Ya existe un dispositivo con esta dirección MAC")
+        # Dispositivo huérfano de un cultivo borrado: se descarta junto con sus datos
+        supabase_client.table("Device").delete().eq("id", mac_check.data[0]["id"]).execute()
+
+    crop_has_device = (
+        supabase_client.table("Device").select("id").eq("crop_id", str(data.crop_id)).limit(1).execute()
+    )
+    if crop_has_device.data:
+        raise ValueError("El cultivo ya tiene un dispositivo")
 
     response = (
         supabase_client.table("Device")
@@ -73,19 +98,7 @@ async def delete_device(device_id: UUID, user: dict) -> None:
     Elimina un dispositivo verificando que pertenezca al usuario.
     Lanza ValueError si el dispositivo no existe o no es del usuario.
     """
-    crop_ids = _crop_ids_for_user(user["sub"])
-    if not crop_ids:
-        raise ValueError("Dispositivo no encontrado o no pertenece al usuario")
-
-    device_check = (
-        supabase_client.table("Device")
-        .select("id")
-        .eq("id", str(device_id))
-        .in_("crop_id", crop_ids)
-        .limit(1)
-        .execute()
-    )
-    if not device_check.data:
+    if not get_owned_device(device_id, user["sub"]):
         raise ValueError("Dispositivo no encontrado o no pertenece al usuario")
 
     supabase_client.table("Device").delete().eq("id", str(device_id)).execute()

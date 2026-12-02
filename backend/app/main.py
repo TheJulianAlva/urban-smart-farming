@@ -7,7 +7,9 @@ Configura la instancia de FastAPI, registra los middlewares globales
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.core.config import settings
 from app.services.mqtt_handler import start_mqtt_listener
+from app.services.simulator import simulator
 
 # ---------------------------------------------------------------------------
 # Instancia de la Aplicación
@@ -21,8 +23,15 @@ app = FastAPI(
 
 @app.on_event("startup")
 def startup_event():
-    """Inicia la escucha de mensajes IoT."""
+    """Inicia la escucha IoT y el simulador de macetas."""
     start_mqtt_listener()
+    if settings.simulator_enabled:
+        simulator.start()
+
+
+@app.on_event("shutdown")
+def shutdown_event():
+    simulator.stop()
 
 # ---------------------------------------------------------------------------
 # Middleware de CORS

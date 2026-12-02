@@ -8,5 +8,8 @@ class AppConfig {
   /// Desarrollo con dispositivo físico: usar la IP local de tu PC en la red WiFi
   /// Emulador Android: usar http://10.0.2.2:8000
   /// Producción: usar la URL del servidor desplegado
-  static const backendBaseUrl = 'http://TU_IP_LOCAL:8000';
+  static const backendBaseUrl = String.fromEnvironment(
+    'BACKEND_URL',
+    defaultValue: 'http://TU_IP_LOCAL:8000',
+  );
 }

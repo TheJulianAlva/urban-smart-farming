@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from uuid import UUID
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 
 # Nota: Los comentarios y docstrings van en Español
@@ -18,3 +18,8 @@ class DeviceResponse(BaseModel):
     crop_id: Optional[UUID] = Field(None, description="UUID del cultivo asociado")
     mac_address: str = Field(..., description="Dirección MAC única del dispositivo")
     last_heartbeat: Optional[datetime] = Field(None, description="Última conexión MQTT registrada")
+
+
+class SimulationRequest(BaseModel):
+    """Escenario a forzar en una maceta virtual."""
+    scenario: Literal["normal", "drought", "low_light"]

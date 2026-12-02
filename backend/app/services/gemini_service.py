@@ -1,144 +1,77 @@
 """
 Servicio de Diagnóstico con Gemini Vision AI — Patrón Facade.
 
-Este módulo actúa como fachada entre el Router y la API de Google Generative AI.
-Toda la lógica de comunicación con Gemini está encapsulada aquí, lo que permite
-que el router se mantenga limpio y desacoplado de los detalles de implementación.
-
-Uso:
-    from app.services.gemini_service import analyze_plant_image
-
-    result = await analyze_plant_image(image_bytes=bytes_de_la_imagen)
-    # result = {"diagnosis": ..., "suggested_treatment": ..., "confidence_percentage": ...}
+Pide a Gemini una respuesta estructurada según el esquema PlantDiagnosis.
 """
 
-import json
 import logging
+from typing import Literal
 
-import google.generativeai as genai
 from fastapi import HTTPException, status
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 
-# ---------------------------------------------------------------------------
-# Configuración del Logger
-# ---------------------------------------------------------------------------
-# Usamos el logger estándar de Python para registrar errores inesperados
-# sin detener el servidor.
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Configuración del Cliente Gemini
-# ---------------------------------------------------------------------------
-# Se configura una única vez al cargar el módulo, usando la API Key del .env.
-genai.configure(api_key=settings.gemini_api_key)
+_client = genai.Client(api_key=settings.gemini_api_key)
 
-# Usamos gemini-1.5-flash por su velocidad y capacidad multimodal (texto + imagen).
-_model = genai.GenerativeModel("gemini-2.5-flash")
 
-# ---------------------------------------------------------------------------
-# Prompt Estricto
-# ---------------------------------------------------------------------------
-# La instrucción al modelo es explícita: responder SOLO con el JSON indicado,
-# sin texto adicional, sin markdown, sin explicaciones.
+class PlantDiagnosis(BaseModel):
+    diagnosis: str = Field(description="Resumen del diagnóstico en una frase")
+    suggested_treatment: str = Field(description="Tratamiento principal recomendado")
+    confidence_percentage: float = Field(description="Certeza de 0 a 100")
+    severity: Literal["Baja", "Moderada", "Alta"] = Field(description="Gravedad; 'Baja' si está sana")
+    problem_name: str = Field(description="Nombre corto del problema o 'Planta saludable'")
+    affected_area: str = Field(description="Parte de la planta afectada")
+    problem_description: str = Field(description="Explicación de lo observado")
+    recommendations: list[str] = Field(description="Acciones concretas")
+    prevention_tips: list[str] = Field(description="Consejos de prevención")
+
+
 _DIAGNOSIS_PROMPT = """
-Eres un experto agrónomo y botanista. Analiza la imagen de la planta que se te proporciona.
-
-Responde EXCLUSIVAMENTE con un objeto JSON válido. No incluyas texto adicional,
-no uses bloques de código markdown, no incluyas explicaciones.
-
-El JSON debe seguir esta estructura exacta:
-{
-  "diagnosis": "Nombre del problema o condición detectada",
-  "suggested_treatment": "Descripción del tratamiento recomendado",
-  "confidence_percentage": 87.5
-}
-
-Donde:
-- "diagnosis": string con el diagnóstico principal (ej: "Deficiencia de Nitrógeno", "Planta saludable", "Mancha foliar por hongo").
-- "suggested_treatment": string con la acción recomendada para el agricultor.
-- "confidence_percentage": número flotante entre 0 y 100 que representa tu nivel de certeza.
+Eres un experto agrónomo y botanista. Analiza la imagen y diagnostica el estado de la planta.
+Responde en español, para una persona que cultiva en casa.
+Si la imagen no muestra una planta, indícalo en problem_name como "No se detectó una planta",
+con confidence_percentage 0 y severity "Baja".
 """
 
 
-# ---------------------------------------------------------------------------
-# Función Principal del Servicio
-# ---------------------------------------------------------------------------
-
 async def analyze_plant_image(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
     """
-    Envía los bytes de una imagen a Gemini Vision y devuelve el diagnóstico.
-
-    Args:
-        image_bytes: Los bytes crudos de la imagen de la planta.
-        mime_type: El tipo MIME de la imagen (por defecto "image/jpeg").
-
-    Returns:
-        Un diccionario con las claves:
-        - diagnosis (str)
-        - suggested_treatment (str)
-        - confidence_percentage (float)
+    Analiza la imagen y devuelve los campos de PlantDiagnosis.
 
     Raises:
-        HTTPException 503: Si la API de Gemini no responde o hay un error de red.
-        HTTPException 502: Si Gemini responde con un formato JSON inesperado.
+        HTTPException 503: Si Gemini no responde.
+        HTTPException 502: Si la respuesta no cumple el esquema.
     """
-    # --- Mock para desarrollo (evita llamadas reales a Gemini) ---
-    _USE_MOCK = False
-    if _USE_MOCK:
-        return {
-            "diagnosis": "Deficiencia de Nitrógeno",
-            "suggested_treatment": (
-                "Aplicar fertilizante nitrogenado (urea o nitrato de amonio) "
-                "diluido en agua. Regar en las horas de menor temperatura."
-            ),
-            "confidence_percentage": 82.5,
-        }
-
-    # --- Llamada a la API de Gemini (async para no bloquear el event loop) ---
     try:
-        image_part = {"mime_type": mime_type, "data": image_bytes}
-        response = await _model.generate_content_async([_DIAGNOSIS_PROMPT, image_part])
-        raw_text = response.text.strip()
-
+        response = await _client.aio.models.generate_content(
+            model=settings.gemini_model,
+            contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), _DIAGNOSIS_PROMPT],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=PlantDiagnosis,
+            ),
+        )
     except Exception as exc:
-        # Captura cualquier error de red, timeout o de la API de Gemini.
-        logger.error("Error al contactar la API de Gemini: %s", exc)
+        logger.error("Error al contactar Gemini (%s): %s", settings.gemini_model, exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="El servicio de diagnóstico IA no está disponible. Intenta más tarde.",
         ) from exc
 
-    # --- Parseo y Validación del JSON ---
     try:
-        # Limpiamos posibles bloques de código markdown que Gemini pueda incluir
-        # a pesar de la instrucción estricta (ej: ```json ... ```)
-        if raw_text.startswith("```"):
-            raw_text = raw_text.split("```")[1]
-            if raw_text.startswith("json"):
-                raw_text = raw_text[4:]
-
-        diagnosis_data = json.loads(raw_text)
-
-        # Validamos que las claves requeridas estén presentes
-        required_keys = {"diagnosis", "suggested_treatment", "confidence_percentage"}
-        if not required_keys.issubset(diagnosis_data.keys()):
-            raise ValueError(f"Claves faltantes en la respuesta: {required_keys - diagnosis_data.keys()}")
-
-        return {
-            "diagnosis": str(diagnosis_data["diagnosis"]),
-            "suggested_treatment": str(diagnosis_data["suggested_treatment"]),
-            "confidence_percentage": float(diagnosis_data["confidence_percentage"]),
-        }
-
-    except (json.JSONDecodeError, ValueError, KeyError) as exc:
-        # Si el formato es inesperado, logueamos el texto crudo para depuración.
-        logger.error(
-            "Gemini devolvió un formato inesperado. Raw text: %r | Error: %s",
-            raw_text,
-            exc,
-        )
+        result = PlantDiagnosis.model_validate_json(response.text or "")
+    except ValueError as exc:
+        logger.error("Respuesta inesperada de Gemini: %r", response.text)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="La IA devolvió una respuesta en formato inválido. Por favor, intenta con otra imagen.",
+            detail="La IA devolvió una respuesta inválida. Intenta con otra imagen.",
         ) from exc
+
+    data = result.model_dump()
+    data["confidence_percentage"] = min(100.0, max(0.0, data["confidence_percentage"]))
+    return data

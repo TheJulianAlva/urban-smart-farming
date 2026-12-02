@@ -2,7 +2,9 @@ from datetime import datetime
 from uuid import UUID
 
 from app.models.actuator import ActuatorCommand, ActuationResponse
-from app.core.mqtt import mqtt_client
+from app.core.db import fetch_one
+from app.services.device_link import send_command
+from app.services.devices_service import get_owned_device
 from app.core.supabase import supabase_client
 
 # Nota: Los comentarios y docstrings van en Español
@@ -12,49 +14,19 @@ async def actuate_device(device_id: UUID, command: ActuatorCommand, user: dict) 
     """
     Ejecuta un comando manual sobre un actuador.
     - Valida que el dispositivo pertenezca al usuario (via Device → Crop).
-    - Publica el comando en MQTT.
+    - Envía el comando a la maceta.
     - Registra el ActuationEvent en Supabase.
     - Genera o resuelve una alerta asociada.
     """
 
-    # 1. Verificar que el dispositivo pertenece al usuario (Device no tiene user_id;
-    #    la propiedad se infiere por Device.crop_id → Crop.user_id)
-    device_row = (
-        supabase_client.table("Device")
-        .select("id, mac_address, crop_id")
-        .eq("id", str(device_id))
-        .maybe_single()
-        .execute()
-    )
+    # 1. Verificar que el dispositivo pertenece al usuario
+    device = get_owned_device(device_id, user["sub"])
+    if not device:
+        raise ValueError("Dispositivo no encontrado o no pertenece al usuario")
+    crop_id = device["crop_id"]
 
-    if not device_row.data:
-        raise ValueError("Dispositivo no encontrado")
-
-    device = device_row.data
-    crop_id = device.get("crop_id")
-
-    # Verificar que el cultivo pertenece al usuario
-    crop_check = (
-        supabase_client.table("Crop")
-        .select("id")
-        .eq("id", crop_id)
-        .eq("user_id", user["sub"])
-        .maybe_single()
-        .execute()
-    )
-    if not crop_check.data:
-        raise ValueError("El dispositivo no pertenece al usuario autenticado")
-
-    mac_address = device["mac_address"]
-
-    # 2. Publicar comando en MQTT
-    topic = f"usf/commands/{mac_address}"
-    payload = {
-        "actuator_type": command.actuator_type,
-        "action": command.action,
-        "duration_seconds": command.duration_seconds,
-    }
-    mqtt_client.publish(topic, str(payload))
+    # 2. Enviar el comando (simulador o MQTT)
+    send_command(device, command.actuator_type, command.action, command.duration_seconds)
 
     # 3. Registrar ActuationEvent en Supabase
     event_data = {
@@ -82,7 +54,7 @@ async def actuate_device(device_id: UUID, command: ActuatorCommand, user: dict) 
         supabase_client.table("Alert").insert(alert_data).execute()
     else:
         # Resolver alerta activa del mismo actuador
-        active_alert = (
+        active_alert = fetch_one(
             supabase_client.table("Alert")
             .select("id")
             .eq("user_id", user["sub"])
@@ -91,14 +63,12 @@ async def actuate_device(device_id: UUID, command: ActuatorCommand, user: dict) 
             .eq("is_resolved", False)
             .order("created_at", desc=True)
             .limit(1)
-            .maybe_single()
-            .execute()
         )
-        if active_alert.data:
+        if active_alert:
             supabase_client.table("Alert").update({
                 "is_resolved": True,
                 "resolved_at": datetime.utcnow().isoformat(),
-            }).eq("id", active_alert.data["id"]).execute()
+            }).eq("id", active_alert["id"]).execute()
 
     # 5. Respuesta al frontend
     return ActuationResponse(

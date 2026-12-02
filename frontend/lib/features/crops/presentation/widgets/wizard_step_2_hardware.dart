@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:urban_smart_farming/features/crops/domain/entities/pot.dart';
 import 'package:urban_smart_farming/features/crops/data/models/mock_pot_factory.dart';
-import 'dart:math';
+import 'package:urban_smart_farming/features/crops/presentation/widgets/virtual_pot.dart';
 
 /// Paso 2 del Wizard: Vincular Maceta Inteligente
 class WizardStep2Hardware extends StatefulWidget {
@@ -38,34 +38,27 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
       _discoveredPots = [];
     });
 
-    // Simular búsqueda de dispositivos (2 segundos)
-    await Future.delayed(const Duration(seconds: 2));
+    // No hay hardware físico: se ofrece una maceta virtual
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
 
-    // Generar 1-3 pots aleatorios para simular detección
-    final random = Random();
-    final shouldFind =
-        random.nextDouble() > 0.1; // 90% probabilidad de encontrar
-
-    if (shouldFind && mounted) {
-      final count = random.nextInt(3) + 1; // 1-3 dispositivos
-      final pots = List.generate(count, (i) {
-        return MockPotFactory.createMockPot(
-          id: 'pot-scan-${DateTime.now().millisecondsSinceEpoch}-$i',
-          cropId: 'temp',
-          hardwareName:
-              'ESP32-${random.nextInt(999999).toString().padLeft(6, '0')}',
-        );
-      });
-
-      setState(() {
-        _discoveredPots = pots;
-        _isScanning = false;
-      });
-    } else if (mounted) {
-      setState(() {
-        _isScanning = false;
-      });
-    }
+    final id = newVirtualPotId();
+    final template = MockPotFactory.createMockPot(id: id, cropId: 'temp');
+    setState(() {
+      _discoveredPots = [
+        Pot(
+          id: id,
+          hardwareId: id,
+          name: 'Maceta virtual',
+          installedAt: DateTime.now(),
+          isConnected: true,
+          lastSync: DateTime.now(),
+          sensors: template.sensors,
+          actuators: template.actuators,
+        ),
+      ];
+      _isScanning = false;
+    });
   }
 
   void _selectPot(Pot pot) {
@@ -195,7 +188,7 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
       children: [
         RadioListTile<bool>(
           title: const Text('Sí, quiero vincular ahora'),
-          subtitle: const Text('Buscar y conectar mi maceta inteligente'),
+          subtitle: const Text('Conectar una maceta virtual'),
           value: true,
           // ignore: deprecated_member_use
           groupValue: _wantsToLink,
@@ -211,7 +204,7 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
         ),
         RadioListTile<bool>(
           title: const Text('No, vincular después'),
-          subtitle: const Text('Continuar sin hardware (modo mockup)'),
+          subtitle: const Text('Continuar sin maceta'),
           value: false,
           // ignore: deprecated_member_use
           groupValue: _wantsToLink,
@@ -247,7 +240,7 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
                   Icon(Icons.info_outline, color: Colors.blue[700]),
                   const SizedBox(width: 8),
                   Text(
-                    'Asegúrate de que tu maceta esté:',
+                    'La maceta virtual:',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: Colors.blue[900],
@@ -256,9 +249,9 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
                 ],
               ),
               const SizedBox(height: 12),
-              _buildInstructionRow('Encendida'),
-              _buildInstructionRow('En modo de vinculación (LED parpadeando)'),
-              _buildInstructionRow('Cerca de tu teléfono (< 5 metros)'),
+              _buildInstructionRow('Envía temperatura, humedad y luz'),
+              _buildInstructionRow('Responde al riego y a la luz LED'),
+              _buildInstructionRow('Permite simular sequía y poca luz'),
             ],
           ),
         ),
@@ -268,7 +261,7 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
         ElevatedButton.icon(
           onPressed: _scanForPots,
           icon: const Icon(Icons.search),
-          label: const Text('Buscar Dispositivos'),
+          label: const Text('Crear maceta virtual'),
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 48),
           ),
@@ -302,7 +295,7 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
           const CircularProgressIndicator(),
           const SizedBox(height: 16),
           Text(
-            'Buscando dispositivos...',
+            'Preparando maceta virtual...',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -335,7 +328,7 @@ class _WizardStep2HardwareState extends State<WizardStep2Hardware> {
         OutlinedButton.icon(
           onPressed: _scanForPots,
           icon: const Icon(Icons.refresh),
-          label: const Text('Buscar de Nuevo'),
+          label: const Text('Generar otra'),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 48),
           ),

@@ -5,11 +5,17 @@ Configura la instancia de FastAPI, registra los middlewares globales
 (CORS) y todos los routers del sistema.
 """
 
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.services.mqtt_handler import start_mqtt_listener
 from app.services.simulator import simulator
+
+# Uvicorn solo configura sus propios loggers: sin esto los logger.info de la app no se ven
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # ---------------------------------------------------------------------------
 # Instancia de la Aplicación

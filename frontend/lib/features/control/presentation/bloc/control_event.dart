@@ -42,13 +42,3 @@ class ToggleLight extends ControlEvent {
   @override
   List<Object?> get props => [isOn];
 }
-
-/// Cambiar intensidad de luz
-class SetLightIntensity extends ControlEvent {
-  final int intensity; // 0-100
-
-  const SetLightIntensity(this.intensity);
-
-  @override
-  List<Object?> get props => [intensity];
-}

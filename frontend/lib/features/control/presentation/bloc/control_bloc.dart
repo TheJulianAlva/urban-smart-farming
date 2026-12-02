@@ -10,13 +10,14 @@ class ControlBloc extends Bloc<ControlEvent, ControlState> {
   ControlLoaded? _currentState;
   String? _deviceId;
 
+  String? get deviceId => _deviceId;
+
   ControlBloc({required this.cropId, required this.controlRepository})
       : super(ControlInitial()) {
     on<LoadControlData>(_onLoadControlData);
     on<ToggleAutomaticMode>(_onToggleAutomaticMode);
     on<TogglePump>(_onTogglePump);
     on<ToggleLight>(_onToggleLight);
-    on<SetLightIntensity>(_onSetLightIntensity);
   }
 
   Future<void> _onLoadControlData(
@@ -32,7 +33,7 @@ class ControlBloc extends Bloc<ControlEvent, ControlState> {
       }
       final states = await controlRepository.getActuatorStates(_deviceId!);
       _currentState = ControlLoaded(
-        isAutomaticMode: true,
+        isAutomaticMode: _currentState?.isAutomaticMode ?? true,
         isPumpOn: states.isPumpOn,
         isLightOn: states.isLightOn,
         lightIntensity: states.isLightOn ? 100 : 0,
@@ -49,19 +50,9 @@ class ControlBloc extends Bloc<ControlEvent, ControlState> {
   ) async {
     if (_currentState == null) return;
 
-    emit(
-      ControlUpdating(
-        event.isAutomatic ? 'Activando modo automático...' : 'Activando modo manual...',
-      ),
-    );
-
-    await Future.delayed(const Duration(milliseconds: 200));
-
+    // El interruptor solo habilita los controles manuales: no altera actuadores
     _currentState = _currentState!.copyWith(
       isAutomaticMode: event.isAutomatic,
-      isPumpOn: event.isAutomatic ? false : _currentState!.isPumpOn,
-      isLightOn: event.isAutomatic ? false : _currentState!.isLightOn,
-      lightIntensity: event.isAutomatic ? 0 : _currentState!.lightIntensity,
     );
     emit(_currentState!);
   }
@@ -99,18 +90,5 @@ class ControlBloc extends Bloc<ControlEvent, ControlState> {
     } catch (_) {
       emit(_currentState!); // Revertir UI al estado previo
     }
-  }
-
-  Future<void> _onSetLightIntensity(
-    SetLightIntensity event,
-    Emitter<ControlState> emit,
-  ) async {
-    if (_currentState == null || _currentState!.isAutomaticMode) return;
-
-    _currentState = _currentState!.copyWith(
-      lightIntensity: event.intensity,
-      isLightOn: event.intensity > 0,
-    );
-    emit(_currentState!);
   }
 }

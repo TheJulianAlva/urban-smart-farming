@@ -21,14 +21,20 @@ class Settings(BaseSettings):
     supabase_key: str           # anon key (uso cliente Flutter)
     supabase_service_key: str   # service role key (bypass RLS en backend)
 
-    # --- Broker MQTT ---
-    mqtt_broker_host: str
+    # --- Broker MQTT (opcional: solo para macetas físicas) ---
+    mqtt_broker_host: str = ""
     mqtt_broker_port: int = 8883
-    mqtt_username: str
-    mqtt_password: str
+    mqtt_username: str = ""
+    mqtt_password: str = ""
+
+    # --- Simulador de macetas virtuales ---
+    simulator_enabled: bool = True
+    simulator_interval_seconds: int = 15
+    simulator_prefixes: str = "SIM-,ESP32-"   # ESP32- cubre los registros del escaneo simulado anterior
 
     # --- Gemini Vision AI ---
     gemini_api_key: str
+    gemini_model: str = "gemini-3.8-flash"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -20,16 +20,7 @@ class VisionAnalysisModel extends VisionAnalysis {
     final confidencePercentage =
         (json['confidence_percentage'] ?? 0.0).toDouble();
 
-    final String severity;
-    if (json['severity'] != null) {
-      severity = json['severity'] as String;
-    } else if (confidencePercentage >= 0.7) {
-      severity = 'Alta';
-    } else if (confidencePercentage >= 0.4) {
-      severity = 'Moderada';
-    } else {
-      severity = 'Baja';
-    }
+    final severity = json['severity'] as String? ?? 'Moderada';
 
     return VisionAnalysisModel(
       diagnosis: diagnosis,

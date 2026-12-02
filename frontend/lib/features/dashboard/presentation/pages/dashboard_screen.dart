@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:urban_smart_farming/core/di/di_container.dart';
 import 'package:urban_smart_farming/core/theme/app_theme.dart';
+import 'package:urban_smart_farming/core/utils/failures.dart';
 import 'package:urban_smart_farming/features/crops/domain/entities/crop_profile.dart';
 import 'package:urban_smart_farming/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:urban_smart_farming/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:urban_smart_farming/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:urban_smart_farming/features/dashboard/presentation/widgets/metric_card.dart';
+import 'package:urban_smart_farming/features/crops/presentation/widgets/virtual_pot.dart';
 
 /// Pantalla principal del Dashboard para un cultivo específico
 class DashboardScreen extends StatelessWidget {
@@ -44,8 +46,18 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     const Icon(Icons.error, size: 64, color: Colors.red),
                     const SizedBox(height: 16),
-                    Text('Error: ${state.message}'),
+                    Text(state.message, textAlign: TextAlign.center),
                     const SizedBox(height: 16),
+                    if (state.message == const NoDeviceFailure().message) ...[
+                      ConnectVirtualPotButton(
+                        cropId: cropId,
+                        onConnected:
+                            () => context.read<DashboardBloc>().add(
+                              LoadDashboardData(),
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     ElevatedButton(
                       onPressed: () {
                         context.read<DashboardBloc>().add(LoadDashboardData());
@@ -106,7 +118,7 @@ class DashboardScreen extends StatelessWidget {
                           MetricCard(
                             title: 'Luz',
                             value: sensorData.lightLevel,
-                            unit: 'Lux',
+                            unit: '%',
                             icon: Icons.wb_sunny,
                             status: sensorData.lightStatus,
                           ),

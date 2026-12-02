@@ -52,3 +52,30 @@ Para probar que todo funciona, levanta el servidor de la API:
 uvicorn app.main:app --reload
 ```
 Abre en tu navegador `http://127.0.0.1:8000/docs` para ver tu interfaz de pruebas.
+
+## Configuración
+
+Copia `.env.example` a `.env` y completa las claves de Supabase y `GEMINI_API_KEY`.
+
+Para que un teléfono físico alcance el servidor:
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+## Macetas virtuales
+
+No se necesita hardware ni broker MQTT. Los dispositivos `SIM-*` (y los `ESP32-*` registrados por la versión anterior)
+los simula el propio backend: publica lecturas cada 15 s y reacciona a la bomba y al LED.
+
+1. En la app, crea un cultivo y elige **Crear maceta virtual** (o usa **Conectar maceta virtual** en un cultivo existente).
+2. En la pestaña **Control**, usa **Sequía**, **Poca luz** o **Normal**.
+3. El sistema genera la alerta, activa el actuador y lo apaga cuando el valor se recupera.
+
+Ejecuta una sola instancia del backend: cada proceso arranca su propio simulador.
+
+## Pruebas
+
+```bash
+pip install pytest httpx
+python -m pytest
+```

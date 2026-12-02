@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:urban_smart_farming/core/theme/app_theme.dart';
 import 'package:urban_smart_farming/features/ai_diagnosis/presentation/bloc/ai_diagnosis_bloc.dart';
 import 'package:urban_smart_farming/features/ai_diagnosis/presentation/bloc/ai_diagnosis_event.dart';
 import 'package:urban_smart_farming/features/ai_diagnosis/presentation/bloc/ai_diagnosis_state.dart';
+import 'package:urban_smart_farming/features/ai_diagnosis/presentation/widgets/pick_plant_image.dart';
 
 /// Pantalla de Diagnóstico con IA — embebida como tab en CropDetailScreen.
 /// Recibe cropId y cropName del cultivo que se está analizando.
@@ -118,13 +118,7 @@ class _InitialViewState extends State<_InitialView>
   }
 
   Future<void> _pickImage(BuildContext context) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1200,
-      maxHeight: 1200,
-      imageQuality: 85,
-    );
+    final pickedFile = await pickPlantImage(context);
     if (pickedFile != null && context.mounted) {
       context.read<AiDiagnosisBloc>().add(ImageSelected(pickedFile.path));
     }
@@ -338,13 +332,7 @@ class _ImageSelectedView extends StatelessWidget {
   const _ImageSelectedView({super.key, required this.imagePath});
 
   Future<void> _pickNewImage(BuildContext context) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1200,
-      maxHeight: 1200,
-      imageQuality: 85,
-    );
+    final pickedFile = await pickPlantImage(context);
     if (pickedFile != null && context.mounted) {
       context.read<AiDiagnosisBloc>().add(ImageSelected(pickedFile.path));
     }

@@ -10,14 +10,26 @@ Responsabilidades:
 
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.core.security import get_current_user
 from app.core.supabase import supabase_client
+from app.services import crops_service
 from app.services.gemini_service import analyze_plant_image
 
 router = APIRouter(prefix="/vision", tags=["Vision AI"])
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+async def _owns_crop(crop_id: str, user: dict) -> bool:
+    try:
+        parsed = UUID(crop_id)
+    except ValueError:
+        return False
+    return await crops_service.get_crop(parsed, user) is not None
 
 
 @router.post("/analyze", status_code=status.HTTP_201_CREATED)
@@ -37,12 +49,19 @@ async def analyze_crop_image(
     # ------------------------------------------------------------------
     # 1. Leer los bytes de la imagen
     # ------------------------------------------------------------------
-    image_bytes = await image.read()
+    if crop_id and not await _owns_crop(crop_id, current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cultivo no encontrado")
+
+    image_bytes = await image.read(MAX_IMAGE_BYTES + 1)
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="La imagen supera los 10 MB.")
     mime_type = image.content_type or "image/jpeg"
     if mime_type == "application/octet-stream":
         import mimetypes
         guessed, _ = mimetypes.guess_type(image.filename or "")
         mime_type = guessed or "image/jpeg"
+    if not image_bytes or not mime_type.startswith("image/"):
+        raise HTTPException(status_code=415, detail="El archivo debe ser una imagen.")
 
     # ------------------------------------------------------------------
     # 2. Obtener el diagnóstico de Gemini (delega al servicio)
@@ -76,4 +95,5 @@ async def analyze_crop_image(
     # ------------------------------------------------------------------
     # 4. Devolver el registro recién creado al cliente Flutter
     # ------------------------------------------------------------------
-    return response.data[0]
+    # La tabla solo guarda el resumen; el detalle viaja en la respuesta
+    return {**diagnosis_result, **response.data[0]}
